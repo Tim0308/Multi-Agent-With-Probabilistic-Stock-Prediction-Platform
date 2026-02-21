@@ -1,0 +1,30 @@
+# Multi-stage build for production React app
+FROM node:24.0.2-slim as builder
+
+WORKDIR /app
+
+# Build argument for backend URL
+ARG VITE_API_BASE_URL=https://comp4805-backend.calmsea-e0bbbb78.switzerlandnorth.azurecontainerapps.io
+ENV VITE_API_BASE_URL=$VITE_API_BASE_URL
+
+# Copy package files from frontend folder 
+COPY ../frontend/package*.json ./
+RUN npm ci
+
+# Copy frontend source and build 
+COPY ../frontend/ .
+RUN npm run build
+
+# Production stage with Nginx
+FROM nginx:alpine
+
+# Copy built React app (dist for Vite)
+COPY --from=builder /app/dist /usr/share/nginx/html
+
+# Copy custom nginx configuration
+COPY build/nginx.conf /etc/nginx/nginx.conf
+
+# Expose ports
+EXPOSE 80 443
+
+CMD ["nginx", "-g", "daemon off;"]

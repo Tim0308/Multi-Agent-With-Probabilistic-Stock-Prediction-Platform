@@ -1,0 +1,84 @@
+services:
+  # FastAPI Backend
+  backend:
+    build:
+      context: ..
+      dockerfile: build/Dockerfile.backend.prod
+    environment:
+      # Azure PostgreSQL (use your Azure Postgres connection string)
+      - DATABASE_URL=${DATABASE_URL}
+      # Azure Redis (use Azure Redis connection string)
+      - REDIS_URL=${REDIS_URL}
+      # Azure CosmosDB MongoDB API (use Azure CosmosDB connection string)
+      - MONGODB_URL=${MONGODB_URL}
+      # Azure Blob Storage
+      - AZURE_STORAGE_CONNECTION_STRING=${AZURE_STORAGE_CONNECTION_STRING}
+      # API Keys
+      - ALPHAVANTAGE_API_KEY=${ALPHAVANTAGE_API_KEY}
+      - FRED_API_KEY=${FRED_API_KEY}
+      - FINNHUB_API_KEY=${FINNHUB_API_KEY}
+      - POLYGON_API_KEY=${POLYGON_API_KEY}
+      - FINANCIALDATASETS_API_KEY=${FINANCIALDATASETS_API_KEY}
+      - REDDIT_CLIENT_ID=${REDDIT_CLIENT_ID}
+      - REDDIT_CLIENT_SECRET=${REDDIT_CLIENT_SECRET}
+      - REDIRECT_URI=${REDIRECT_URI}
+      - USER_AGENT=${USER_AGENT}
+      - REDDIT_USERNAME=${REDDIT_USERNAME}
+      - TWITTER_API_KEY=${TWITTER_API_KEY}
+      # Environment
+      - ENV=production
+    ports:
+      - "8000:8000"
+    restart: always
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/docs"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  # React Frontend with Nginx
+  frontend:
+    build:
+      context: ..
+      dockerfile: build/Dockerfile.frontend.prod
+    ports:
+      - "80:80"
+      - "443:443"
+    depends_on:
+      - backend
+    restart: always
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:80"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # Data Collector (Scheduled Tasks)
+  collector:
+    build:
+      context: ..
+      dockerfile: build/Dockerfile.collector
+    environment:
+      - BACKEND_URL=http://backend:8000
+      - DATABASE_URL=${DATABASE_URL}
+      - ALPHAVANTAGE_API_KEY=${ALPHAVANTAGE_API_KEY}
+      - FRED_API_KEY=${FRED_API_KEY}
+      - FINNHUB_API_KEY=${FINNHUB_API_KEY}
+      - POLYGON_API_KEY=${POLYGON_API_KEY}
+      - FINANCIALDATASETS_API_KEY=${FINANCIALDATASETS_API_KEY}
+      - REDDIT_CLIENT_ID=${REDDIT_CLIENT_ID}
+      - REDDIT_CLIENT_SECRET=${REDDIT_CLIENT_SECRET}
+      - REDIRECT_URI=${REDIRECT_URI}
+      - USER_AGENT=${USER_AGENT}
+      - REDDIT_USERNAME=${REDDIT_USERNAME}
+      - TWITTER_API_KEY=${TWITTER_API_KEY}
+    depends_on:
+      backend:
+        condition: service_healthy
+    volumes:
+      - collector_logs:/var/log
+    restart: always
+
+volumes:
+  collector_logs:

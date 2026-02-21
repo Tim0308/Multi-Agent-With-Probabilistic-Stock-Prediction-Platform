@@ -1,0 +1,19 @@
+# Frontend Dockerfile for React app
+FROM node:24.0.2-slim
+
+WORKDIR /app
+
+# Copy package files from frontend folder
+COPY ../frontend/package*.json ./
+
+# Install dependencies
+RUN npm ci
+
+# Copy frontend source code
+COPY ../frontend/ .
+
+# Expose the port the app runs on
+EXPOSE 3000
+
+# Command to run the application
+CMD ["npm", "start"]

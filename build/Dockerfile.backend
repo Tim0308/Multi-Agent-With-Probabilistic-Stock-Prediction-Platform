@@ -1,0 +1,43 @@
+# Backend Dockerfile for FastAPI with UV
+FROM python:3.11-slim
+
+# Install Node.js and npm for MCP server support
+# Also install PostgreSQL client (psql) for database testing
+RUN apt-get update && apt-get install -y \
+    nodejs \
+    npm \
+    postgresql-client \
+    && rm -rf /var/lib/apt/lists/*
+
+# Install MCP servers globally
+RUN npm install -g @henkey/postgres-mcp-server
+RUN npm install -g mongodb-mcp-server@latest
+
+# Install uv
+COPY --from=ghcr.io/astral-sh/uv:latest /uv /bin/uv
+
+# Set working directory
+WORKDIR /app
+
+# Set environment variables for development
+ENV PYTHONPATH=/app
+ENV PYTHONDONTWRITEBYTECODE=1
+ENV PYTHONUNBUFFERED=1
+
+# Copy dependency files
+COPY ../backend/pyproject.toml ../backend/uv.lock ./
+
+# Install dependencies using uv
+RUN uv sync --frozen --no-cache
+
+# Install uvicorn directly in the environment
+RUN uv pip install uvicorn[standard]
+
+# Copy backend source code
+COPY ../backend/ .
+
+# Expose the port the app runs on
+EXPOSE 8000
+
+# Command to run the FastAPI application in development mode
+CMD ["uv", "run", "python", "-m", "uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000", "--reload", "--log-level", "info"]

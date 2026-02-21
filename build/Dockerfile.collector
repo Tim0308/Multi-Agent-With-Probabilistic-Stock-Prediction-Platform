@@ -1,0 +1,28 @@
+FROM python:3.11-slim
+
+WORKDIR /app
+
+# Install curl and uv
+RUN apt-get update && \
+    apt-get install -y curl procps && \
+    apt-get clean && \
+    rm -rf /var/lib/apt/lists/*
+
+# Install uv
+COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/
+
+# Install Python dependencies using uv
+RUN uv pip install --system --no-cache requests python-dateutil
+
+# Copy collector script
+COPY collector/collect.py .
+
+# Create log directory
+RUN mkdir -p /var/log && touch /var/log/collector.log && chmod 666 /var/log/collector.log
+
+# Health check disabled - container runs continuously without health monitoring
+# HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
+#     CMD pgrep -f "python.*collect.py" > /dev/null || exit 1
+
+# Run the collector script in continuous mode
+CMD ["python", "-u", "/app/collect.py"]

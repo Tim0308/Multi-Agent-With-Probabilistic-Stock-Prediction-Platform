@@ -1,0 +1,40 @@
+
+# Frontend
+frontend/node_modules
+frontend/npm-debug.log
+frontend/build
+frontend/.env.local
+frontend/.env.development.local
+frontend/.env.test.local
+frontend/.env.production.local
+
+# Backend
+backend/__pycache__
+backend/.pytest_cache
+backend/.coverage
+backend/htmlcov
+backend/.env
+backend/.venv
+backend/venv
+**/__pycache__
+**/.pytest_cache
+
+# ML (exclude large model files and datasets)
+ml/venv
+ml/*.pth
+ml/*.pkl
+ml/*.npy
+ml/*.csv
+ml/*.parquet
+ml/*.h5
+ml/*.ckpt
+ml/*.pt
+ml/__pycache__
+
+# General
+.git
+.gitignore
+README.md
+.env
+.env.local
+.env.*.local

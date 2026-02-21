@@ -1,0 +1,130 @@
+services:
+  # PostgreSQL Database - COMMENTED OUT (Using Azure PostgreSQL)
+  # Uncomment if you want to switch back to local database
+  # postgres:
+  #   image: postgres:15-alpine
+  #   environment:
+  #     POSTGRES_DB: project_dev
+  #     POSTGRES_USER: postgres
+  #     POSTGRES_PASSWORD: postgres
+  #   ports:
+  #     - "5432:5432"
+  #   volumes:
+  #     - postgres_data:/var/lib/postgresql/data
+  #   healthcheck:
+  #     test: ["CMD-SHELL", "pg_isready -U postgres"]
+  #     interval: 5s
+  #     timeout: 5s
+  #     retries: 5
+
+  # MongoDB Database - COMMENTED OUT (Using Azure Cosmos DB MongoDB)
+  # Uncomment if you want to switch back to local database
+  # mongodb:
+  #   image: mongo:7
+  #   environment:
+  #     MONGO_INITDB_ROOT_USERNAME: mongo
+  #     MONGO_INITDB_ROOT_PASSWORD: mongo
+  #     MONGO_INITDB_DATABASE: project_dev
+  #   ports:
+  #     - "27017:27017"
+  #   volumes:
+  #     - mongodb_data:/data/db
+  #   healthcheck:
+  #     test: echo 'db.runCommand("ping").ok' | mongosh localhost:27017/test --quiet
+  #     interval: 5s
+  #     timeout: 5s
+  #     retries: 5
+
+  # Redis Cache
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+
+
+  # FastAPI Backend
+  backend:
+    build:
+      context: ..
+      dockerfile: build/Dockerfile.backend
+    ports:
+      - "8000:8000"
+    volumes:
+      - ../backend:/app
+    environment:
+      # Azure PostgreSQL Connection
+      - DATABASE_URL=${DATABASE_URL}
+      # Azure Cosmos DB MongoDB Connection
+      - MONGODB_URL=${MONGODB_URL}
+      # Local Redis
+      - REDIS_URL=${REDIS_URL}
+      - ENV=development
+      # API Keys
+      - ALPHAVANTAGE_API_KEY=${ALPHAVANTAGE_API_KEY}
+      - FRED_API_KEY=${FRED_API_KEY}
+      - FINNHUB_API_KEY=${FINNHUB_API_KEY}
+      - POLYGON_API_KEY=${POLYGON_API_KEY}
+      - FINANCIALDATASETS_API_KEY=${FINANCIALDATASETS_API_KEY}
+      - REDDIT_CLIENT_ID=${REDDIT_CLIENT_ID}
+      - REDDIT_CLIENT_SECRET=${REDDIT_CLIENT_SECRET}
+      - REDIRECT_URI=${REDIRECT_URI}
+      - USER_AGENT=${USER_AGENT}
+      - REDDIT_USERNAME=${REDDIT_USERNAME}
+      - TWITTER_API_KEY=${TWITTER_API_KEY}
+    env_file:
+      - .env
+    depends_on:
+      # Removed postgres and mongodb dependencies - using Azure
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # React Frontend
+  frontend:
+    build:
+      context: ..
+      dockerfile: build/Dockerfile.frontend
+    ports:
+      - "5173:5173"
+    volumes:
+      - ../frontend:/app
+      - /app/node_modules
+    environment:
+      - REACT_APP_API_URL=http://localhost:8000
+      - CHOKIDAR_USEPOLLING=true
+    # depends_on:
+    #   - backend
+    stdin_open: true
+    command: npm run dev
+    tty: true
+    restart: unless-stopped
+
+  # Data Collector (Scheduled Tasks)
+  collector:
+    build:
+      context: ..
+      dockerfile: build/Dockerfile.collector
+    environment:
+      - BACKEND_URL=http://backend:8000
+    depends_on:
+      - backend
+      - redis
+    volumes:
+      - ../collector:/app
+      - collector_logs:/var/log
+    restart: unless-stopped
+
+
+volumes:
+  postgres_data:
+  mongodb_data:
+  redis_data:
+  collector_logs:
