@@ -60,6 +60,18 @@ async def fetch_and_insert_tweets(query: str, start_date: str, end_date: str, ma
                 for attempt in range(max_retries):
                     response = await client.get(API_URL, headers=headers, params=params)
                     
+                    if response.status_code == 410:
+                        try:
+                            problem = response.json()
+                        except ValueError:
+                            problem = None
+                        if isinstance(problem, dict) and problem.get("code") == "service_discontinued":
+                            return {
+                                "status": "error",
+                                "code": "service_discontinued",
+                                "message": "TwitterAPI.io search has permanently shut down (HTTP 410).",
+                            }
+
                     if response.status_code == 429:
                         # Rate limited - wait and retry with exponential backoff
                         if attempt < max_retries - 1:
