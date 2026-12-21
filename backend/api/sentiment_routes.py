@@ -93,12 +93,20 @@ async def twt_fetch_all_stocks(start_date: str, end_date: str):
         # Create semaphore for rate limiting
         semaphore = asyncio.Semaphore(MAX_CONCURRENT)
         
+        # Only stop this import. Other requests may use a different configuration.
+        shutdown = None
+
         async def fetch_chunk(stock: str, start: str, end: str):
             """Fetch tweets for one stock + date chunk with rate limiting"""
+            nonlocal shutdown
             async with semaphore:
+                if shutdown is not None:
+                    return None
                 try:
                     query = f"${stock}"
                     result = await fetch_and_insert_tweets(query, start, end, ticker=stock)
+                    if result.get("code") == "service_discontinued":
+                        shutdown = result
                     
                     # Log results
                     inserted = result.get("inserted", 0)
@@ -129,9 +137,9 @@ async def twt_fetch_all_stocks(start_date: str, end_date: str):
                         "message": str(e)
                     }
         
-        # Create all tasks
+        # Create coroutines only for the current batch so we can stop early.
         tasks = [
-            fetch_chunk(stock, start, end)
+            (stock, start, end)
             for stock in all_stocks
             for start, end in chunks
         ]
@@ -146,10 +154,15 @@ async def twt_fetch_all_stocks(start_date: str, end_date: str):
             print(f"\n🔄 Batch {batch_num}/{total_batches} ({len(batch)} tasks)...")
             
             batch_start = datetime.now()
-            batch_results = await asyncio.gather(*batch, return_exceptions=True)
+            batch_results = await asyncio.gather(
+                *(fetch_chunk(*args) for args in batch), return_exceptions=True
+            )
+            batch_results = [r for r in batch_results if r is not None]
             batch_duration = (datetime.now() - batch_start).total_seconds()
             
             results.extend(batch_results)
+            if shutdown is not None:
+                break
             
             # Batch statistics
             batch_success = sum(1 for r in batch_results if isinstance(r, dict) and r.get("status") == "ok")
@@ -203,7 +216,7 @@ async def twt_fetch_all_stocks(start_date: str, end_date: str):
         
         # Final summary
         print(f"\n{'='*60}")
-        print(f"COLLECTION COMPLETE")
+        print("COLLECTION STOPPED" if shutdown else "COLLECTION COMPLETE")
         print(f"{'='*60}")
         print(f"Duration: {duration/60:.1f} minutes ({duration:.1f} seconds)")
         print(f"Total tweets: {total_inserted}")
@@ -212,7 +225,7 @@ async def twt_fetch_all_stocks(start_date: str, end_date: str):
         print(f"{'='*60}\n")
         
         return {
-            "status": "completed",
+            **(shutdown or {"status": "completed"}),
             "execution_time_minutes": round(duration / 60, 2),
             "execution_time_seconds": round(duration, 2),
             "total_tweets_inserted": total_inserted,
@@ -223,7 +236,8 @@ async def twt_fetch_all_stocks(start_date: str, end_date: str):
             "failed_chunks": failed_chunks,
             "success_rate": round((successful_chunks / len(tasks)) * 100, 2) if tasks else 0,
             "stock_summaries": stock_summaries,
-            "stocks_processed": all_stocks,
+            "stocks_processed": list(stock_summaries) if shutdown else all_stocks,
+            **({"skipped_chunks": len(tasks) - len(results)} if shutdown else {}),
             "date_range": f"{START_DATE} to {END_DATE}"
         }
         
